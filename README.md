@@ -12,6 +12,9 @@ SocialIQ/
 ├── backend/         # Node.js + Express + Mongoose (auth, posts, CSV import, analytics/ML orchestration)
 ├── analytics/       # Python: pandas analytics, insights, compare, scikit-learn model, Flask /predict
 ├── tests/           # End-to-end API test suite (api_test.py)
+├── deploy/          # Container start script (Render)
+├── Dockerfile       # Backend + analytics/ML image
+├── render.yaml      # Render Blueprint
 ├── docs/            # Project specifications (PRD, SRS, architecture, data dictionary, ML plan…)
 ├── Files/           # Copy of docs/
 ├── Stitch/          # Approved Stitch UI designs (HTML blueprints + design system)
@@ -88,17 +91,13 @@ The Flask ML service (`analytics/app.py`) exposes `GET /health` (including `mode
 
 ## Deployment
 
-Each service is configured with environment variables (see the `.env.example` files);
-secrets are never committed.
+Free deployment on **MongoDB Atlas + Render + Vercel** — see **[DEPLOYMENT.md](DEPLOYMENT.md)**
+for the step-by-step guide.
 
-| Service | Host (per docs/03) | Required settings |
-|---|---|---|
-| MongoDB | MongoDB Atlas | Create a database user; use its connection string as `MONGODB_URI` |
-| Flask ML API | Render / Railway | `pip install -r analytics/requirements.txt`, run `python app.py` with `FLASK_HOST=0.0.0.0`, `FLASK_PORT`; keep it reachable **only** by the backend (it has no auth of its own) |
-| Node backend | Render / Railway | `NODE_ENV=production`, `JWT_SECRET` (32+ random chars, required), `MONGODB_URI`, `CLIENT_URL` (frontend origin), `FLASK_ANALYTICS_URL`, `TRUST_PROXY=1` behind the host's proxy. **The host also needs Python 3.11+ with `analytics/requirements.txt` installed** (or `PYTHON_PATH` pointing at it), because analytics, insights and compare run as Python child processes |
-| Frontend | Vercel | Root `frontend/`, build `npm run build`, output `dist/`, `VITE_API_URL` = backend origin. `frontend/vercel.json` rewrites all routes to `index.html` for client-side routing |
-
-The Flask development server is used as-is; for higher traffic run `app:create_app()` under a WSGI server such as gunicorn.
+- `render.yaml` + `Dockerfile` deploy the backend **and** the Python analytics/ML service as one
+  Render web service (Flask stays private on `127.0.0.1:5002` inside the container).
+- `frontend/vercel.json` handles client-side routing on Vercel; set `VITE_API_URL` to the Render URL.
+- Secrets (`MONGODB_URI`, `JWT_SECRET`) live only in the hosts' environment settings.
 
 ## Approved Visual Design System
 SocialIQ is designed following the precision dark Stitch design system:

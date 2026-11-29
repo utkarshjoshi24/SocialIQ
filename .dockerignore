@@ -1,0 +1,15 @@
+# Keep the image small and never copy local secrets or installs into it
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/__pycache__
+analytics/venv
+frontend
+Stitch
+docs
+Files
+tests
+.git
+.claude
+**/.DS_Store

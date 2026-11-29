@@ -1,0 +1,24 @@
+# Render Blueprint: one free web service running the API + ML service (see Dockerfile).
+# Render → New → Blueprint → pick this repo. You will be asked for the two `sync: false` values.
+services:
+  - type: web
+    name: socialiq-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: TRUST_PROXY
+        value: "1"
+      # MongoDB Atlas connection string (mongodb+srv://...)
+      - key: MONGODB_URI
+        sync: false
+      # Your Vercel URL, e.g. https://socialiq.vercel.app (no trailing slash)
+      - key: CLIENT_URL
+        sync: false
