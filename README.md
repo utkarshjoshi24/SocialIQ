@@ -22,9 +22,11 @@ SocialIQ/
 └── README.md
 ```
 
-Request flow: React → Express (`/api`) → MongoDB. For analytics, insights and compare the
-backend runs the Python scripts in `analytics/` as child processes; for predictions it calls
-the Flask ML service (`POST /predict`). The browser never talks to Python directly.
+Request flow: React → Express (`/api`) → MongoDB. For predictions, analytics, insights and
+compare the backend calls the Flask service in `analytics/` (`POST /predict`,
+`POST /internal/analytics|insights|compare`), which keeps pandas and the model loaded. If Flask
+is unreachable, analytics/insights/compare fall back to running the same Python scripts as child
+processes. The browser never talks to Python directly.
 
 ## Quick Start
 

@@ -340,17 +340,11 @@ def compute_formatted_descriptive_stats(stats_res: List[Dict[str, Any]]) -> List
         })
     return formatted
 
-def main():
-    try:
-        raw_input = sys.stdin.read().strip()
-        if not raw_input:
-            data = []
-        else:
-            data = json.loads(raw_input)
-    except Exception as e:
-        sys.stderr.write(f"Failed to parse input JSON: {str(e)}\n")
-        data = []
-
+def build_dashboard_payload(data: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Full analytics payload for GET /api/analytics. Used both by the stdin CLI below
+    and in-process by the Flask service (app.py), which avoids a Python start-up per request.
+    """
     if not isinstance(data, list) or len(data) == 0:
         empty_res = {
             'totalPosts': 0,
@@ -384,8 +378,7 @@ def main():
             'heatmapMatrix': [[0]*7 for _ in range(7)],
             'correlationMatrix': [],
         }
-        print(json.dumps(empty_res))
-        return
+        return empty_res
 
     # Process through pipeline
     df = prepare_dataset(data)
@@ -474,7 +467,17 @@ def main():
         'correlationMatrix': formatted_corr,
     }
 
-    print(json.dumps(response_payload))
+    return response_payload
+
+
+def main():
+    try:
+        raw_input = sys.stdin.read().strip()
+        data = json.loads(raw_input) if raw_input else []
+    except Exception as e:
+        sys.stderr.write(f"Failed to parse input JSON: {str(e)}\n")
+        data = []
+    print(json.dumps(build_dashboard_payload(data)))
 
 if __name__ == '__main__':
     main()

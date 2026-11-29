@@ -60,6 +60,31 @@ Done. Every `git push` to `main` now redeploys both sites automatically.
 
 ---
 
+## Keep it fast for a demo or viva
+
+Render's free service **sleeps after ~15 minutes without traffic**; the next visit then
+waits 30–60 s while it wakes. Prevent that with a free uptime monitor:
+
+1. Sign up at <https://uptimerobot.com> (free plan).
+2. **Add New Monitor** → type **HTTP(s)** → URL `https://<your-service>.onrender.com/api/health`
+   → interval **5 minutes** → **Create Monitor**.
+
+It pings the backend so it never sleeps. One always-on service fits within Render's free
+monthly instance hours (750 h ≈ a 31-day month); pause the monitor after the viva if you
+deploy other free Render services.
+
+### Viva-day checklist
+
+- [ ] **Day before:** sign in on the live site, check Dashboard, Analytics, Insights, Compare
+      and Prediction all show data (upload `sample_data/socialiq_sample_posts.csv` if needed).
+- [ ] **Day before:** make sure the URL you will open is public (Vercel → Settings →
+      Deployment Protection → Vercel Authentication **off**, or use the domain in
+      Settings → Domains) and is listed in Render's `CLIENT_URL`.
+- [ ] **30 minutes before:** open the site and click through every page once (warms the backend).
+- [ ] **Backup:** have the project running locally (`README.md` → Quick Start) in another
+      browser tab — it needs no internet and responds instantly.
+- [ ] **Backup 2:** record a 2–3 minute screen video of the full flow in case of network trouble.
+
 ## Good to know
 
 - **Cold start:** Render's free service sleeps after ~15 minutes without traffic. The first

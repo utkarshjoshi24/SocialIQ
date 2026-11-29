@@ -92,6 +92,35 @@ const runPythonJson = (script, input) =>
     pyProcess.stdin.end();
   });
 
+const FLASK_URL = process.env.FLASK_ANALYTICS_URL || 'http://localhost:5002';
+const FLASK_ANALYTICS_TIMEOUT_MS = 60 * 1000;
+
+/**
+ * Run an analytics computation. Prefers the long-running Flask service (pandas already
+ * loaded, so no Python start-up per request — several times faster on small hosts) and
+ * falls back to spawning the equivalent script if that service is unreachable or fails.
+ * Both paths call the same Python functions and return identical results.
+ *
+ * @param {'analytics'|'insights'|'compare'} kind Flask endpoint /internal/<kind>
+ * @param {string} script fallback script path
+ * @param {unknown} input JSON payload
+ */
+const computeAnalytics = async (kind, script, input) => {
+  try {
+    const response = await fetch(`${FLASK_URL}/internal/${kind}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(FLASK_ANALYTICS_TIMEOUT_MS),
+    });
+    if (response.ok) return await response.json();
+    console.warn(`[Analytics] Flask /internal/${kind} returned ${response.status}; using script fallback`);
+  } catch (err) {
+    console.warn(`[Analytics] Flask unavailable for ${kind} (${err.message}); using script fallback`);
+  }
+  return runPythonJson(script, input);
+};
+
 /**
  * Rule-based insights for the authenticated user's posts
  * GET /api/analytics/insights
@@ -99,7 +128,7 @@ const runPythonJson = (script, input) =>
 export const getInsights = async (req, res) => {
   try {
     const posts = await Post.find({ userId: req.user.id }).sort({ date: 1 }).lean();
-    const result = await runPythonJson(insightsScript, toAnalyticsRecords(posts));
+    const result = await computeAnalytics('insights', insightsScript, toAnalyticsRecords(posts));
     return res.json(result);
   } catch (err) {
     // Log details server-side only
@@ -197,7 +226,7 @@ export const getCompare = async (req, res) => {
     }
 
     const label = (value) => (type === 'date' ? monthLabel(value) : value);
-    const comparison = await runPythonJson(compareScript, {
+    const comparison = await computeAnalytics('compare', compareScript, {
       a: { label: label(a), posts: toAnalyticsRecords(segmentPosts(posts, type, a)) },
       b: { label: label(b), posts: toAnalyticsRecords(segmentPosts(posts, type, b)) },
       benchmark: toAnalyticsRecords(posts),
@@ -312,7 +341,7 @@ export const getAnalytics = async (req, res) => {
     // Transform MongoDB documents to analytics format
     const transformedPosts = toAnalyticsRecords(posts);
 
-    const analyticsResult = await runPythonJson(bridgeScript, transformedPosts);
+    const analyticsResult = await computeAnalytics('analytics', bridgeScript, transformedPosts);
     analyticsResult.filterOptions = filterOptions;
     analyticsResult.datasetPosts = datasetPosts;
     return res.json(analyticsResult);

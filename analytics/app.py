@@ -45,6 +45,9 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from predict import PerformancePredictor
+from run_analytics_bridge import build_dashboard_payload
+from insights import generate_insights
+from compare import compare_segments
 
 load_dotenv(os.path.join(os.path.dirname(__file__), '.env'))
 
@@ -156,7 +159,13 @@ def validate_payload(payload, allowed: dict):
 
 def create_app(predictor: PerformancePredictor = None) -> Flask:
     app = Flask(__name__)
-    app.config['MAX_CONTENT_LENGTH'] = 16 * 1024  # prediction payloads are tiny
+    # Analytics payloads carry a user's posts (≤ 10,000 rows ≈ a few MB); /predict stays tiny
+    app.config['MAX_CONTENT_LENGTH'] = 32 * 1024 * 1024
+
+    @app.before_request
+    def limit_predict_body():
+        if request.path == '/predict':
+            request.max_content_length = 16 * 1024
 
     # Load the trained model once at startup — never retrained per request.
     predictor = predictor or PerformancePredictor()
@@ -208,6 +217,42 @@ def create_app(predictor: PerformancePredictor = None) -> Flask:
             'model': result['model'],
             'message': TIER_MESSAGES[tier],
         }), 200
+
+    # --- Analytics endpoints for the Node backend -------------------------------------
+    # Same functions the stdin scripts use, but run inside this long-lived process so
+    # pandas is already imported: no interpreter start-up per request. The backend falls
+    # back to spawning the scripts if this service is unreachable.
+    def _json_body(expected_type):
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, expected_type):
+            return None
+        return payload
+
+    @app.post('/internal/analytics')
+    def internal_analytics():
+        posts = _json_body(list)
+        if posts is None:
+            return jsonify({'error': 'Body must be a JSON array of posts'}), 400
+        return jsonify(build_dashboard_payload(posts)), 200
+
+    @app.post('/internal/insights')
+    def internal_insights():
+        posts = _json_body(list)
+        if posts is None:
+            return jsonify({'error': 'Body must be a JSON array of posts'}), 400
+        return jsonify(generate_insights(posts)), 200
+
+    @app.post('/internal/compare')
+    def internal_compare():
+        payload = _json_body(dict)
+        if payload is None:
+            return jsonify({'error': 'Body must be a JSON object'}), 400
+        a = payload.get('a') or {}
+        b = payload.get('b') or {}
+        return jsonify(compare_segments(
+            a.get('posts') or [], b.get('posts') or [], payload.get('benchmark') or [],
+            a.get('label') or 'A', b.get('label') or 'B',
+        )), 200
 
     @app.errorhandler(HTTPException)
     def handle_http_error(err):
