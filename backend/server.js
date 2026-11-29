@@ -15,11 +15,24 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5050;
+// Browser Origin headers are "scheme://host[:port]" with no path, quotes or trailing slash.
+// Normalise CLIENT_URL entries the same way so common copy/paste slips still match.
+const normalizeOrigin = (value) =>
+  String(value)
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+
 // Comma-separated list of browser origins allowed to call the API
 const ALLOWED_ORIGINS = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
-  .map((origin) => origin.trim())
+  .map(normalizeOrigin)
   .filter(Boolean);
+
+// Origins are public (they appear in every browser request), so logging them is safe
+console.log(`[SocialIQ Backend] CORS allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
+const reportedBlocked = new Set();
 
 // Fail fast on a missing/weak JWT secret in production (see config/jwt.js)
 getJwtSecret();
@@ -43,8 +56,13 @@ app.use(
   cors({
     origin: (origin, callback) => {
       // Requests with no Origin header (curl, server-to-server) are not subject to CORS
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-      // Unknown origins get no CORS headers, so browsers block the response
+      if (!origin || ALLOWED_ORIGINS.includes(normalizeOrigin(origin))) return callback(null, true);
+      // Unknown origins get no CORS headers, so browsers block the response.
+      // Log each blocked origin once so a CLIENT_URL mismatch is easy to spot in the host's logs.
+      if (!reportedBlocked.has(origin) && reportedBlocked.size < 50) {
+        reportedBlocked.add(origin);
+        console.warn(`[SocialIQ Backend] CORS blocked origin ${origin} (not in CLIENT_URL)`);
+      }
       return callback(null, false);
     },
     // Auth uses a bearer token, not cookies, so credentialed CORS is not needed
